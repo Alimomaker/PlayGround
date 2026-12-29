@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Stackbound</title>
+<style>
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#10162c;color:#e9efff;font-family:ui-rounded,"Trebuchet MS",system-ui,sans-serif;user-select:none}
+body:before{content:"";position:absolute;inset:0;opacity:.18;background-image:radial-gradient(#91a8ff 1px,transparent 1px);background-size:24px 24px}
+#app{position:relative;width:min(1120px,100vw);height:100%;margin:auto;padding:14px 18px;display:grid;grid-template-columns:190px minmax(260px,430px) 190px;gap:22px;align-items:center;justify-content:center}
+.panel{height:min(680px,calc(100vh - 28px));display:flex;flex-direction:column;justify-content:space-between}.brand{font-weight:900;font-size:24px;letter-spacing:1px}.brand b{color:#ffcf57}.card{border:1px solid #33416d;background:#171f3b;border-radius:16px;padding:14px;box-shadow:0 14px 30px #080b17aa}.label{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#92a1c7;font-weight:800}.stat{font-size:32px;font-weight:900;margin-top:4px}.mini{width:130px;height:130px;margin:10px auto 0}.mini canvas{width:100%;height:100%}
+#gameWrap{position:relative;height:min(680px,calc(100vh - 28px));aspect-ratio:10/16;border-radius:18px;overflow:hidden;background:#0a1026;border:3px solid #34416b;box-shadow:0 18px 50px #050713cc,0 0 0 1px #6f82bf inset}canvas#game{display:block;width:100%;height:100%}
+.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.key,.action{height:48px;border-radius:12px;border:1px solid #3e4d7a;background:#1d2850;color:#dce6ff;font-weight:900;display:grid;place-items:center;box-shadow:inset 0 -4px #11182f}.key:active,.action:active{transform:translateY(2px);box-shadow:none}.wide{grid-column:span 2}.action.jump{background:#ffcf57;color:#25223b;border-color:#ffe399}.help{font-size:12px;line-height:1.6;color:#aab6d9}.help kbd{display:inline-block;min-width:23px;text-align:center;padding:2px 5px;margin:1px;background:#242d51;border-radius:5px;color:white}
+#overlay{position:absolute;inset:0;background:#090e20cc;backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;text-align:center;z-index:5}#overlay.hidden{display:none}.overlayCard{width:78%;padding:26px 18px;border:1px solid #53649a;border-radius:18px;background:#17203e}.overlayCard h1{margin:0 0 8px;font-size:42px}.overlayCard p{color:#b6c2df}.overlayCard button{border:0;border-radius:12px;padding:13px 22px;background:#ffcf57;color:#24233a;font-weight:900;font-size:16px;cursor:pointer}
+.touch{display:none}@media(max-width:800px){#app{grid-template-columns:1fr;width:100%;padding:8px;justify-items:center}.panel{position:absolute;z-index:8;height:auto;width:calc(100% - 16px);inset:8px 8px auto;display:flex;flex-direction:row;pointer-events:none}.brand{display:none}.panel.left .card{width:82px;padding:8px;border-radius:12px}.panel.left .card:nth-of-type(3){display:none}.panel.right{display:none}.stat{font-size:20px}.label{font-size:8px}.touch{display:grid;position:absolute;z-index:9;bottom:16px;left:12px;right:12px;grid-template-columns:56px 56px 1fr 76px;gap:8px}.touch button{height:56px;border-radius:16px}.touch .jump{grid-column:4;background:#ffcf57;color:#25223b;font-weight:900}.touch .left,.touch .right{font-size:24px}#gameWrap{height:calc(100vh - 16px);max-width:calc((100vh - 16px)*.625)}#app{padding:8px}}
+@media(max-height:560px){#app{grid-template-columns:150px minmax(260px,360px) 150px}.panel{height:calc(100vh - 28px)}.key,.action{height:40px}.help{display:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside class="panel left"><div class="brand">STACK<b>BOUND</b></div><div class="card"><div class="label">Score</div><div class="stat" id="score">0000</div></div><div class="card"><div class="label">Lines</div><div class="stat" id="lines">0</div></div></aside>
+  <main id="gameWrap"><canvas id="game"></canvas><div id="overlay"><div class="overlayCard"><h1 id="title">STACKBOUND</h1><p id="subtitle">Clear rows. Build platforms. Reach the sky.</p><button id="start">START RUN</button></div></div></main>
+  <aside class="panel right"><div class="card"><div class="label">Next</div><div class="mini"><canvas id="next"></canvas></div></div><div class="card"><div class="label">How to play</div><div class="help"><kbd>←</kbd> <kbd>→</kbd> move<br><kbd>↑</kbd> rotate<br><kbd>↓</kbd> soft drop<br><kbd>Space</kbd> hard drop<br><kbd>A</kbd> <kbd>D</kbd> walk · <kbd>W</kbd> jump</div></div></aside>
+</div>
+<div class="touch"><button class="key left" id="ml">◀</button><button class="key right" id="mr">▶</button><button class="action" id="rot">↻</button><button class="action jump" id="jump">JUMP</button></div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),nextC=document.getElementById('next'),nctx=nextC.getContext('2d');
+const W=10,H=16,COLS=W,ROWS=H;let CW,CH,DPR;
+const colors=['#ff6577','#ffb85c','#ffdf66','#67dda8','#66c9ff','#7d82ff','#d47cff'];
+const shapes=[[[1,1,1,1]],[[1,1],[1,1]],[[0,1,0],[1,1,1]],[[1,0,0],[1,1,1]],[[0,0,1],[1,1,1]],[[0,1,1],[1,1,0]],[[1,1,0],[0,1,1]]];
+let board,platforms,piece,nextPiece,px,py,score,lines,state,fallTimer,clearTimer,player,keys={};
+function resize(){DPR=Math.min(devicePixelRatio||1,2);CW=canvas.clientWidth;CH=canvas.clientHeight;canvas.width=CW*DPR;canvas.height=CH*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);nextC.width=130*DPR;nextC.height=130*DPR;nctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);
+function rnd(){let i=Math.floor(Math.random()*shapes.length);return {m:shapes[i].map(r=>r.slice()),c:i}}
+function reset(){board=Array.from({length:H},()=>Array(W).fill(null));platforms=[];score=0;lines=0;piece=rnd();nextPiece=rnd();spawn();player={x:CW*.5,y:CH-38,w:24,h:34,vx:0,vy:0,on:false};state='play';document.getElementById('overlay').classList.add('hidden');updateUI()}
+function spawn(){piece=nextPiece;nextPiece=rnd();px=Math.floor((W-piece.m[0].length)/2);py=0;if(collides(px,py,piece.m))gameOver()}
+function collides(x,y,m){for(let j=0;j<m.length;j++)for(let i=0;i<m[j].length;i++)if(m[j][i]){let bx=x+i,by=y+j;if(bx<0||bx>=W||by>=H||(by>=0&&board[by][bx]))return true}return false}
+function merge(){piece.m.forEach((r,j)=>r.forEach((v,i)=>{if(v&&py+j>=0)board[py+j][px+i]=piece.c}));let full=[];for(let y=0;y<H;y++)if(board[y].every(v=>v!==null))full.push(y);if(full.length){state='clear';clearTimer=320;full.forEach(y=>{platforms.push({y:y,x:0,w:W,life:1});for(let x=0;x<W;x++)board[y][x]='flash'});lines+=full.length;score+=[0,100,300,500,800][full.length]||1000;updateUI();setTimeout(()=>finishClear(full),330)}else{spawn();}}
+function finishClear(full){full.sort((a,b)=>b-a).forEach(y=>{board.splice(y,1);board.unshift(Array(W).fill(null))});platforms=[];for(let y=0;y<H;y++)if(board[y].some(v=>v!==null)){}state='play';spawn()}
+function move(dx){if(state==='play'&&!collides(px+dx,py,piece.m))px+=dx}
+function step(){if(state==='play'&&!collides(px,py+1,piece.m))py++;else merge()}
+function rotate(){if(state!=='play')return;let m=piece.m[0].map((_,i)=>piece.m.map(r=>r[i]).reverse());if(!collides(px,py,m))piece.m=m}
+function hard(){if(state==='play'){while(!collides(px,py+1,piece.m))py++;merge()}}
+function updateUI(){document.getElementById('score').textContent=String(score).padStart(4,'0');document.getElementById('lines').textContent=lines}
+function gameOver(){state='over';document.getElementById('title').textContent='RUN OVER';document.getElementById('subtitle').textContent=`Score ${score} · ${lines} lines cleared`;document.getElementById('start').textContent='TRY AGAIN';document.getElementById('overlay').classList.remove('hidden')}
+function jump(){if(player.on||player.grounded){player.vy=-11;player.on=false;player.grounded=false}}
+function physics(dt){let speed=240*dt;player.vx*=.82;if(keys.ArrowLeft||keys.KeyA)player.vx=-speed;if(keys.ArrowRight||keys.KeyD)player.vx=speed;player.x+=player.vx;player.x=Math.max(8,Math.min(CW-player.w-8,player.x));player.vy+=22*dt;player.y+=player.vy;
+ let surfaces=[];const cw=CW/W,ch=CH/H;for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(board[y][x]&&board[y][x]!=='flash')surfaces.push({x:x*cw,y:y*ch,w:cw,h:ch});platforms.forEach(p=>surfaces.push({x:p.x*cw,y:p.y*ch,w:p.w*cw,h:ch}));player.on=false;for(const s of surfaces){let prev=player.y-player.vy;if(player.x+player.w>s.x&&player.x<s.x+s.w&&player.y+player.h>=s.y&&prev+player.h<=s.y+5&&player.vy>=0){player.y=s.y-player.h;player.vy=0;player.on=true;break}}if(player.y>CH+50){player.y=CH-40;player.vy=0}
+}
+function draw(){let cw=CW/W,ch=CH/H;ctx.clearRect(0,0,CW,CH);ctx.fillStyle='#090f25';ctx.fillRect(0,0,CW,CH);ctx.strokeStyle='#1b2649';ctx.lineWidth=1;for(let x=0;x<=W;x++){ctx.beginPath();ctx.moveTo(x*cw,0);ctx.lineTo(x*cw,CH);ctx.stroke()}for(let y=0;y<=H;y++){ctx.beginPath();ctx.moveTo(0,y*ch);ctx.lineTo(CW,y*ch);ctx.stroke()}
+ board.forEach((r,y)=>r.forEach((v,x)=>{if(v){ctx.fillStyle=v==='flash'?'#ffffff':colors[v];ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=v==='flash'?18:4;roundRect(ctx,x*cw+2,y*ch+2,cw-4,ch-4,5);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#fff6';ctx.fillRect(x*cw+5,y*ch+5,cw-10,3)}}));if(state!=='play'&&state==='clear'){}else if(piece){piece.m.forEach((r,y)=>r.forEach((v,x)=>{if(v){let X=(px+x)*cw,Y=(py+y)*ch;ctx.fillStyle=colors[piece.c];ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=8;roundRect(ctx,X+2,Y+2,cw-4,ch-4,5);ctx.fill();ctx.shadowBlur=0}}))}
+ // player
+ ctx.fillStyle='#ffcf57';ctx.beginPath();ctx.roundRect(player.x,player.y,player.w,player.h,8);ctx.fill();ctx.fillStyle='#25233d';ctx.fillRect(player.x+5,player.y+9,4,4);ctx.fillRect(player.x+15,player.y+9,4,4);ctx.fillStyle='#d9a43e';ctx.fillRect(player.x+7,player.y+22,10,3);
+}
+function roundRect(c,x,y,w,h,r){c.beginPath();c.roundRect(x,y,w,h,r)}
+function drawNext(){nctx.clearRect(0,0,130,130);let s=23,ox=(130-nextPiece.m[0].length*s)/2,oy=(130-nextPiece.m.length*s)/2;nctx.fillStyle=colors[nextPiece.c];nextPiece.m.forEach((r,y)=>r.forEach((v,x)=>{if(v){nctx.shadowColor=nctx.fillStyle;nctx.shadowBlur=8;nctx.beginPath();nctx.roundRect(ox+x*s,oy+y*s,s-3,s-3,4);nctx.fill();nctx.shadowBlur=0}}))}
+let last=0,acc=0;function loop(t){let dt=Math.min((t-last)/1000,.032);last=t;if(state==='play'||state==='clear'){acc+=dt*1000;if(acc>=500){acc=0;step()}physics(dt)}draw();drawNext();requestAnimationFrame(loop)}
+addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code))e.preventDefault();if(e.code==='ArrowLeft'||e.code==='KeyA')move(-1);if(e.code==='ArrowRight'||e.code==='KeyD')move(1);if(e.code==='ArrowUp'||e.code==='KeyW'||e.code==='KeyK')rotate();if(e.code==='ArrowDown')step();if(e.code==='Space')hard();if(e.code==='KeyW')jump()});addEventListener('keyup',e=>{keys[e.code]=false});
+document.getElementById('start').onclick=()=>reset();
+for(const [id,fn] of [['ml',()=>move(-1)],['mr',()=>move(1)],['rot',rotate]])document.getElementById(id).onpointerdown=e=>{e.preventDefault();fn()};
+document.getElementById('jump').onpointerdown=e=>{e.prevent();jump()};
+function bindHold(id,code){let el=document.getElementById(id);el.onpointerdown=e=>{e.prevent();keys[code]=true};el.onpointerup=el.onpointerleave=()=>keys[code]=false}bindHold('ml','KeyA');bindHold('mr','KeyD');
+resize();reset();state='over';document.getElementById('overlay').classList.remove('hidden');requestAnimationFrame(loop);
+</script>
+</body>
+</html>
